@@ -909,6 +909,28 @@ main > article {padding:clamp(28px,3.15vw,44px) clamp(22px,6vw,78px) 6rem}
  font:400 clamp(29px,2.8vw,50px)/1 Calama,sans-serif;letter-spacing:.11em}
 #stage #name {font:400 clamp(46px,5.1vw,90px)/1.13 Calama,sans-serif;letter-spacing:.145em;text-transform:uppercase;color:#ffe3ac}
 #caption {max-width:80%}
+#caption.nx-right {
+ left:auto; right:max(var(--margin),74px,env(safe-area-inset-right));
+ text-align:right; --nx-run:clamp(82px,16vw,270px);
+}
+#caption.nx-right #num {flex-direction:row-reverse;margin-right:-.11em}
+#caption.nx-right #num::after {transform:scaleX(-1)}
+#caption.nx-right #name {margin-right:-.145em}
+@media(max-aspect-ratio:1/1) {
+ #caption.nx-right {right:max(7%,env(safe-area-inset-right));--nx-run:12vw}
+ #caption.nx-right #name {margin-right:-.105em}
+}
+@media(max-height:440px) and (orientation:landscape) {
+ #caption.nx-right {right:max(60px,env(safe-area-inset-right))}
+}
+@media(prefers-reduced-motion:no-preference) {
+ #caption.nx-right.nx-arrive #num {animation:nxSendRight .48s cubic-bezier(.16,.68,.26,1) both}
+ #caption.nx-right.nx-arrive #name {animation:nxSendRight .62s cubic-bezier(.14,.65,.23,1) both}
+}
+@keyframes nxSendRight {
+ from {transform:translate3d(calc(-1 * var(--nx-run)),0,0);opacity:.28}
+ to {transform:translate3d(0,0,0);opacity:1}
+}
 #cue,.small {font-weight:600;letter-spacing:.19em}
 #cue {font-size:clamp(10px,.85vw,14px)}
 #title {bottom:calc(6.8% + env(safe-area-inset-bottom))}
@@ -3001,12 +3023,18 @@ function render(t){
  if(last!==s){
   dots.forEach((b,j)=>j===s?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current'));
   $('nx-origin').hidden=s!==0;
+  $('caption').classList.remove('nx-arrive');
+  $('caption').classList.toggle('nx-right',s===1||s===3);
   if(s<4){$('num').textContent='0'+(s+1);$('name').textContent=titles[s]}
   canvas.setAttribute('aria-label',descriptions[s]);last=s
  }
  $('caption').setAttribute('aria-hidden',String(s===4));
  let opacity=(1-fade(3.82,4.18,t))*trans.reduce((n,u)=>n*fade(.015,.43,Math.abs(u-.5)),1);
- $('caption').style.opacity=opacity;$('caption').style.transform='translateY('+((1-opacity)*9)+'px)';
+ // Begin the lateral entrance when the incoming caption has cleared the crossfade.
+ const toRight=s===1||s===3;
+ if(toRight && opacity>.10 && !motion.matches)$('caption').classList.add('nx-arrive');
+ $('caption').style.opacity=opacity;
+ $('caption').style.transform=toRight||motion.matches?'none':'translateY('+((1-opacity)*9)+'px)';
  $('veil').style.opacity=end;$('title').style.opacity=fade(4.04,4.61,t);$('title').style.transform='translateY('+((1-end)*Math.min(140,H*.15))+'px)';
  $('title').classList.toggle('live',end>.75);$('title').inert=end<=.75||!chooser.inert;
  const visible=t<.53;$('cue').style.visibility=visible?'visible':'hidden';$('cue').style.opacity=1-fade(.03,.5,t);
