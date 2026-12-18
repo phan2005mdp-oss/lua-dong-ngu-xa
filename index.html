@@ -3711,6 +3711,8 @@ document.querySelectorAll('.truc-bach-specks, .hands-head canvas').forEach(el =>
     const dest=document.querySelector(a.hash);
     if(!dest)return;
     if(drawer.open)drawer.close();
+    // Báo trước cho hiệu ứng viết tay, kể cả khi chọn lại đúng liên kết hiện tại.
+    dest.dispatchEvent(new Event('nx-chapter-visit'));
     // Liên kết nội trang giữ lịch sử quay lại, kể cả khi đọc tệp ngoại tuyến.
     requestAnimationFrame(()=>{
       dest.focus({preventScroll:true});
@@ -3850,10 +3852,50 @@ document.querySelectorAll('.truc-bach-specks, .hands-head canvas').forEach(el =>
   // Chỉ cho phép phát lại khi toàn bộ tít đã rời khung hình.
   // Hai ngưỡng riêng tránh khởi động lại khi cuộn qua lại sát mép.
   let observer, lastWidth=innerWidth, lastHeight=innerHeight, printing=false;
+  function startInk(h,quick=false){
+    inView.add(h);
+    wrap(h).classList.remove('nx-rest');
+    try{play(h,headings.indexOf(h),quick)}
+    catch(err){active.get(h)?.();wrap(h).classList.remove('nx-await');console.warn('Tít xen',err)}
+  }
+  // Let the browser follow the native anchor and close the drawer before measuring
+  // the lettering. A new selection supersedes the old one, including same-hash clicks.
+  let pending=null;
+  function cancelVisit(){
+    if(!pending)return;
+    cancelAnimationFrame(pending.frame);
+    wrap(pending.h).classList.remove('nx-await');
+    pending=null;
+  }
+  for(const h of headings)h.addEventListener('nx-chapter-visit',()=>{
+    cancelVisit();
+    if(printing || reduce.matches || document.hidden)return;
+    active.get(h)?.();
+    inView.delete(h);
+    wrap(h).classList.add('nx-await');
+    const job=pending={h,frame:0};
+    const begin=()=>{
+      if(job!==pending)return;
+      job.frame=requestAnimationFrame(()=>{
+        job.frame=requestAnimationFrame(()=>{
+          if(job!==pending)return;
+          pending=null;
+          const r=h.getBoundingClientRect();
+          if(printing || reduce.matches || document.hidden || r.bottom<=0 || r.top>=innerHeight){
+            wrap(h).classList.remove('nx-await');
+            return;
+          }
+          startInk(h);
+        });
+      });
+    };
+    if(document.fonts.status==='loading')document.fonts.ready.then(begin);
+    else begin();
+  });
   const outside=new IntersectionObserver(entries=>{
     if(printing || reduce.matches)return;
     for(const e of entries){
-      if(e.isIntersecting)continue;
+      if(e.isIntersecting || pending?.h===e.target)continue;
       const h=e.target;
       active.get(h)?.();
       inView.delete(h);
@@ -3869,14 +3911,10 @@ document.querySelectorAll('.truc-bach-specks, .hands-head canvas').forEach(el =>
       if(source!==observer || printing || reduce.matches)return;
       for(const e of entries){
         const h=e.target;
-        if(!e.isIntersecting || inView.has(h))continue;
-        inView.add(h);
-        wrap(h).classList.remove('nx-rest');
-        // Khi cuộn lên, tít đi vào từ cạnh trên và vẫn chạy đủ các nét.
+        if(!e.isIntersecting || pending?.h===h || inView.has(h))continue;
         const y=e.boundingClientRect.top;
-        const quick=y>=0 && (y<innerHeight*.42 || (location.hash==='#'+h.id && y<innerHeight*.6));
-        try{play(h,headings.indexOf(h),quick)}
-        catch(err){active.get(h)?.();wrap(h).classList.remove('nx-await');console.warn('Tít xen',err)}
+        // A direct chapter URL also gets the complete handwriting sequence.
+        startInk(h,location.hash!=='#'+h.id && y>=0 && y<innerHeight*.42);
       }
     },{rootMargin:'-'+topGap+'px 0px -'+bottomGap+'px 0px'});
     for(const h of headings){
@@ -3887,6 +3925,7 @@ document.querySelectorAll('.truc-bach-specks, .hands-head canvas').forEach(el =>
     }
   }
   function stop(){
+    cancelVisit();
     observer?.disconnect();
     outside.disconnect();
     active.forEach(done=>done());
